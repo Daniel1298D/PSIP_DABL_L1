@@ -1,25 +1,34 @@
+# Weryfikacja kodu IOP na sztucznych danych w tymczasowej bazie.
 name: Verify IOP (QA)
 
 on:
+  # Testy uruchamia wysłanie kodu na env-qa.
   push:
     branches: [env-qa]
+  # Możliwe jest też ręczne uruchomienie.
   workflow_dispatch:
 
+# Potrzebny jest tylko odczyt repozytorium.
 permissions:
   contents: read
 
+# Kolejne kontrole tej samej gałęzi nie wykonują się jednocześnie.
 concurrency:
   group: verify-iop-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   verify-iop:
+    # Zadanie dotyczy gałęzi env-qa.
     if: github.ref_name == 'env-qa'
+    # Wykonanie na lokalnym runnerze z Dockerem.
     runs-on: self-hosted
     timeout-minutes: 15
     steps:
+      # Pobranie kontrolowanej wersji kodu.
       - uses: actions/checkout@v4
 
+      # Zbudowanie osobnych obrazów skryptów i bazy PostGIS.
       - name: Build processing and temporary PostGIS images
         shell: bash
         run: |
@@ -27,35 +36,46 @@ jobs:
           docker build -t "psip-iop:$GITHUB_SHA" -f docker/python/Dockerfile .
           docker build -t "psip-iop-postgis:$GITHUB_SHA" -f docker/postgis/Dockerfile .
 
+      # Testy pracują w osobnym kontenerze i nie kopiują danych projektu.
       - name: Verify code in an isolated temporary database
         shell: bash
         run: |
           set -euo pipefail
+          # Niepowtarzalna nazwa zależy od numeru uruchomienia.
           ci_container="iop-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           ci_network="$ci_container"
+          # Funkcja usuwa tymczasowy kontener oraz jego sieć.
           cleanup() {
             docker rm -f "$ci_container" >/dev/null 2>&1 || true
             docker network rm "$ci_network" >/dev/null 2>&1 || true
           }
+          # Sprzątanie jest wykonywane także po błędzie.
           trap cleanup EXIT
+          # Własna sieć odseparowuje testową bazę od baz laboratorium.
           docker network create "$ci_network" >/dev/null
+          # Baza działa w tle, a jej tymczasowy katalog danych jest w pamięci.
           docker run -d --name "$ci_container" \
             --network "$ci_network" --network-alias postgis \
             --tmpfs /var/lib/postgresql/data \
             -e POSTGRES_USER=iop_ci -e POSTGRES_PASSWORD=iop_ci \
             -e POSTGRES_DB=iop_ci "psip-iop-postgis:$GITHUB_SHA"
+          # Na początku baza nie jest jeszcze gotowa.
           ready=0
+          # Przez najwyżej 60 prób czekamy na gotowość serwera PostgreSQL.
           for ((attempt=1; attempt<=60; attempt++)); do
+            # pg_isready sprawdza, czy serwer przyjmuje połączenia.
             if docker exec "$ci_container" pg_isready -h 127.0.0.1 -U iop_ci -d iop_ci >/dev/null; then
               ready=1
               break
             fi
             sleep 1
           done
+          # Przy braku gotowości pokazujemy log i przerywamy zadanie.
           if [ "$ready" -ne 1 ]; then
             docker logs "$ci_container"
             exit 1
           fi
+          # Uruchomienie testów integracyjnych w sieci tymczasowej bazy.
           docker run --rm --network "$ci_network" \
             -e PGHOST=postgis -e PGPORT=5432 \
             -e POSTGRES_USER=iop_ci -e POSTGRES_PASSWORD=iop_ci -e POSTGRES_DB=iop_ci \

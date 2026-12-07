@@ -1,20 +1,30 @@
+# Definicja usług uruchamianych lokalnie przez Docker Compose.
 services:
+  # Kontener PostgreSQL z dodatkiem PostGIS.
   postgis:
+    # Ponowne uruchamianie po restarcie Dockera, jeśli kontenera nie zatrzymano ręcznie.
     restart: unless-stopped
+    # Budowanie obrazu według wskazanego Dockerfile.
     build:
       context: .
       dockerfile: docker/postgis/Dockerfile
+    # Dane startowe lokalnej bazy z pierwszego laboratorium.
     environment:
       POSTGRES_USER: psip
       POSTGRES_PASSWORD: psip
       POSTGRES_DB: psip
+    # Port 5444 na komputerze prowadzi do portu 5432 wewnątrz kontenera.
     ports:
       - "5444:5432"
+    # Definicja miejsca przechowywania albo podłączenia danych.
     volumes:
+      # Dane bazy trafiają do trwałego wolumenu.
       - pgdata:/var/lib/postgresql/data
+      # Folder powiatu jest dostępny w kontenerze tylko do odczytu.
       - ./data:/data:ro
 
 
 
+# Definicja miejsca przechowywania albo podłączenia danych.
 volumes:
   pgdata:

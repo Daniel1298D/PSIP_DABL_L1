@@ -1,27 +1,38 @@
+# Workflow pobiera BDOT Warszawy i liczy agregacje do heksagonów.
 name: Import and Aggregate BDOT Warsaw
 
 on:
+  # Uruchomienie następuje ręcznie.
   workflow_dispatch:
 
+# Ograniczenie uprawnień do odczytu kodu.
 permissions:
   contents: read
 
+# Tylko jeden taki proces dla env-test może być wykonywany naraz.
 concurrency:
   group: bdot-env-test
   cancel-in-progress: false
 
 jobs:
   bdot:
+    # Zadanie korzysta z lokalnego runnera.
     runs-on: self-hosted
     timeout-minutes: 60
+    # Import i agregacja dotyczą środowiska testowego.
     environment: env-test
     steps:
+      # Pobranie kodu wybranej wersji.
       - uses: actions/checkout@v4
+      # Zbudowanie obrazu ze skryptami przetwarzania.
       - name: Build processing image
         run: docker build -t "psip-bdot:$GITHUB_SHA" -f docker/python/Dockerfile .
+      # Wykonanie testów algorytmów przed pracą z danymi.
       - name: Test geometry algorithms
         run: docker run --rm "psip-bdot:$GITHUB_SHA" python -m unittest discover -s /app/tests -v
+      # Wspólny etap uruchamia bazę, testy, import, agregację i kontrolę.
       - name: Import all BDOT classes and aggregate test environment
+        # Sekrety są przekazywane do procesów, bez jawnego wpisania w workflow.
         env:
           POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
@@ -29,14 +40,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # Włączenie istniejącego kontenera bazy testowej.
           docker start remote-db-env-test-postgis-1
+          # Argumenty sieci i połączenia współdzielone przez kolejne kontenery robocze.
           options=(--rm --network remote-db-env-test_default
             -e TARGET_ENVIRONMENT=env-test -e PGHOST=postgis
             -e POSTGRES_USER -e POSTGRES_PASSWORD -e POSTGRES_DB)
+          # Małe testy PostGIS sprawdzają m.in. obiekty na wspólnej granicy komórek.
           docker run "${options[@]}" -e RUN_BDOT_INTEGRATION=1 "psip-bdot:$GITHUB_SHA" \
             python -m unittest discover -s /app/tests -p test_bdot_metrics.py -v
+          # Wolumen /cache zachowuje pobraną paczkę między uruchomieniami.
           docker run "${options[@]}" -v psip-bdot-cache:/cache "psip-bdot:$GITHUB_SHA" \
             python -m python.load_bdot
+          # Obliczenie powierzchni, długości i liczby punktów dla każdej klasy.
           docker run "${options[@]}" "psip-bdot:$GITHUB_SHA" python -m python.aggregate_bdot
+          # Niezależne sprawdzenie zapisanych agregacji.
           docker run "${options[@]}" "psip-bdot:$GITHUB_SHA" python -m python.validate_bdot
           echo 'BDOT imported; H3 7/8/9 aggregated and conservation checks passed in EPSG:2180. Views viz.h3_7/8/9 use EPSG:3857.' >> "$GITHUB_STEP_SUMMARY"

@@ -1,6 +1,8 @@
+# Ręczne generowanie i ładowanie siatek H3.
 name: Load H3 Grids
 
 on:
+  # Użytkownik może podać listę poziomów H3.
   workflow_dispatch:
     inputs:
       resolutions:
@@ -9,35 +11,47 @@ on:
         default: '6,7,8,9'
         type: string
 
+# Pobranie kodu wymaga tylko odczytu repozytorium.
 permissions:
   contents: read
 
+# Dwa uruchomienia nie przebudowują siatek równocześnie.
 concurrency:
   group: load-h3-grids
   cancel-in-progress: false
 
 jobs:
   load-grid:
+    # Wykonanie na lokalnym runnerze z dostępem do Dockera.
     runs-on: self-hosted
     timeout-minutes: 15
+    # To samo zadanie jest powtarzane kolejno dla trzech środowisk.
     strategy:
+      # Błąd jednego środowiska nie anuluje od razu pozostałych.
       fail-fast: false
       max-parallel: 1
       matrix:
+        # Sekrety są wybierane zgodnie z bieżącym środowiskiem macierzy.
         environment: [env-test, env-qa, main]
+    # Sekrety są wybierane zgodnie z bieżącym środowiskiem macierzy.
     environment:
       name: ${{ matrix.environment }}
     steps:
+      # Pobranie skryptów i plików powiatu.
       - name: Checkout generator and county data
         uses: actions/checkout@v4
 
+      # Zbudowanie obrazu z Pythonem i bibliotekami przestrzennymi.
       - name: Build data preparation image
         run: docker build -t "psip-h3-loader:$GITHUB_SHA" -f docker/python/Dockerfile .
 
+      # Sprawdzenie generatora przed ładowaniem.
       - name: Test generator
         run: docker run --rm "psip-h3-loader:$GITHUB_SHA" python -m unittest discover -s /app/tests -v
 
+      # Uruchomienie importera w sieci właściwej bazy.
       - name: Load and validate county grids
+        # Dane logowania i poziomy H3 są podawane przez zmienne procesu.
         env:
           POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
@@ -46,7 +60,9 @@ jobs:
           TARGET_ENVIRONMENT: ${{ matrix.environment }}
         shell: bash
         run: |
+          # Przerwanie przy błędzie zamiast kontynuowania z niepełnym wynikiem.
           set -euo pipefail
+          # Kontener roboczy zostanie usunięty po zakończeniu pracy.
           docker run --rm \
             --network "remote-db-${TARGET_ENVIRONMENT}_default" \
             -e PGHOST=postgis -e PGPORT=5432 \

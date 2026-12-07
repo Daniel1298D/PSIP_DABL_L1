@@ -1,8 +1,14 @@
+# Ustawienia PyCharma dotyczą konkretnego komputera.
 .idea/
+# Pliki lokalnego runnera nie należą do kodu projektu.
 .runner
+# Pamięć podręczna Pythona i skompilowane moduły są tworzone automatycznie.
 **/__pycache__/
 *.py[cod]
+# Zainstalowane biblioteki środowiska nie są zapisywane w repozytorium.
 .venv/
+# Lokalne zmienne i hasła pomijamy, a szablon .env.example można opublikować.
 .env
+# Lokalne zmienne i hasła pomijamy, a szablon .env.example można opublikować.
 .env.*
 !.env.example

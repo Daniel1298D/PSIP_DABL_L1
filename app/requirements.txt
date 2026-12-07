@@ -1,3 +1,6 @@
+# Pakiet generujący indeksy i geometrię siatki H3.
 h3==4.5.0
+# Operacje na geometrii, np. przecięcie i łączenie poligonów.
 shapely==2.2.0
+# Połączenie Pythona z PostgreSQL wraz z gotowymi bibliotekami sterownika.
 psycopg[binary]==3.3.6
