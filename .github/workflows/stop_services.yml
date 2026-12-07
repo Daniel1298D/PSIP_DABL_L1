@@ -1,7 +1,10 @@
+# Ręczne zatrzymywanie wybranego środowiska z zachowaniem danych.
 name: Stop Remote Database
 
 on:
+  # Workflow uruchamia użytkownik przyciskiem Run workflow w GitHubie.
   workflow_dispatch:
+    # Parametr pozwala wybrać środowisko z listy.
     inputs:
       environment:
         description: Environment to stop (containers and data are preserved)
@@ -13,15 +16,18 @@ on:
           - env-qa
           - main
 
+# Zadanie potrzebuje dostępu do odczytu repozytorium.
 permissions:
   contents: read
 
 jobs:
   stop-db:
+    # Wykonanie na lokalnym runnerze.
     runs-on: self-hosted
     timeout-minutes: 5
     environment:
       name: ${{ inputs.environment }}
+    # Ustawienia wybranego środowiska są przekazywane do poleceń.
     env:
       ENVIRONMENT: ${{ inputs.environment }}
       POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
@@ -29,6 +35,7 @@ jobs:
       POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
       POSTGRES_PORT: ${{ secrets.POSTGRES_PORT }}
     steps:
+      # Dodatkowe sprawdzenie, czy nazwa środowiska jest dozwolona.
       - name: Validate environment
         shell: bash
         run: |
@@ -37,24 +44,33 @@ jobs:
             *) echo "Unsupported environment" >&2; exit 1 ;;
           esac
 
+      # Pobranie konfiguracji wskazanej gałęzi.
       - name: Checkout environment configuration
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.environment }}
 
+      # Zatrzymanie kontenera i sprawdzenie, czy wolumen nadal istnieje.
       - name: Stop PostGIS and verify
         shell: bash
         run: |
+          # Błąd polecenia lub brak zmiennej przerywa skrypt.
           set -euo pipefail
+          # Wspólna lista argumentów wskazuje właściwy projekt Docker Compose.
           compose=(docker compose -f docker-compose-remote.yml -p "remote-db-$ENVIRONMENT")
+          # Odczyt identyfikatora kontenera, również gdy jest już zatrzymany.
           container_id=$("${compose[@]}" ps --all --quiet postgis)
+          # Brak kontenera oznacza, że nie ma czego zatrzymać.
           if [ -z "$container_id" ]; then
             echo "No PostGIS container exists for $ENVIRONMENT" >&2
             exit 1
           fi
           "${compose[@]}" stop --timeout 30 postgis
+          # Odczyt stanu po zatrzymaniu.
           state=$(docker inspect --format '{{.State.Status}}' "$container_id")
+          # Wymagane potwierdzenie, że kontener jest wyłączony.
           test "$state" = exited
+          # Kontrola, że zatrzymanie zachowało wolumen z bazą.
           docker volume inspect "remote-db-$ENVIRONMENT-pgdata" >/dev/null
           "${compose[@]}" ps --all
           echo "Stopped $ENVIRONMENT; container and database volume preserved." >> "$GITHUB_STEP_SUMMARY"

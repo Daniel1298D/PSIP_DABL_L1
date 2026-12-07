@@ -1,7 +1,12 @@
+# Historia Git nie jest potrzebna wewnątrz obrazu kontenera.
 .git
+# Ustawienia edytora i lokalny runner nie trafiają do obrazu.
 .idea
 .runner
+# Pomijanie plików wygenerowanych przez interpreter.
 **/__pycache__
 **/*.pyc
+# Lokalne ustawienia i ewentualne sekrety nie są kopiowane do obrazu.
 .env
+# Lokalne ustawienia i ewentualne sekrety nie są kopiowane do obrazu.
 .env.*

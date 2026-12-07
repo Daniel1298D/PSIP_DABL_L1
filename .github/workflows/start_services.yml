@@ -1,6 +1,8 @@
+# Workflow uruchamia bazę właściwą dla gałęzi, na którą wysłano kod.
 name: Start Remote Database
 
 on:
+  # Automatyczny start po wysłaniu zmian do jednej z wymienionych gałęzi.
   push:
     branches:
       - env-test
@@ -9,28 +11,36 @@ on:
 
 jobs:
   start-db:
+    # Zadanie wykonuje lokalny runner uruchomiony na komputerze użytkownika.
     runs-on: self-hosted
 
+    # Wybór zestawu sekretów odpowiadającego nazwie gałęzi.
     environment:
       name: ${{ github.ref_name }}
 
     steps:
+      # Pobranie wersji repozytorium, która uruchomiła workflow.
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Utworzenie lub uruchomienie kontenera bazy z konfiguracji Compose.
       - name: Start PostGIS
+        # Przekazanie danych bazy jako zmiennych procesu.
         env:
           POSTGRES_USER: ${{ secrets.POSTGRES_USER }}
+          # Hasło pochodzi z sekretu środowiska GitHub.
           POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
           POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
           POSTGRES_PORT: ${{ secrets.POSTGRES_PORT }}
           ENVIRONMENT: ${{ github.ref_name }}
         run: |
+          # Wspólna konfiguracja tworzy osobny projekt Docker dla każdej gałęzi.
           docker compose \
             -f docker-compose-remote.yml \
             -p remote-db-${{ github.ref_name }} \
             up -d --build
 
+      # Wypisanie kontenerów i wolumenów jako potwierdzenie działania.
       - name: Show running containers
         run: |
           docker ps

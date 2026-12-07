@@ -1,23 +1,34 @@
+# Usługi uruchamiane dla wskazanego środowiska laboratorium.
 services:
+  # PostgreSQL i PostGIS dla jednej gałęzi projektu.
   postgis:
+    # Obraz korzysta z Dockerfile bazy znajdującego się w repozytorium.
     build:
       context: .
       dockerfile: docker/postgis/Dockerfile
 
+    # Ustawienia są podstawiane z procesu, np. z sekretów GitHub Actions.
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
+      # Hasło jest przekazywane przy uruchomieniu, a nie wpisane w ten plik.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
 
+    # Port zewnętrzny zależy od środowiska; wewnątrz baza używa 5432.
     ports:
       - "${POSTGRES_PORT}:5432"
 
+    # Podłączenie lub definicja trwałego miejsca na dane.
     volumes:
+      # Trwałe dane pozostają w wolumenie po zwykłym zatrzymaniu kontenera.
       - pgdata:/var/lib/postgresql/data
+      # Udostępnienie plików powiatu w kontenerze w trybie tylko do odczytu.
       - ./data:/data:ro
 
 
 
+# Podłączenie lub definicja trwałego miejsca na dane.
 volumes:
   pgdata:
+    # Każde środowisko ma własny wolumen, np. remote-db-env-test-pgdata.
     name: remote-db-${ENVIRONMENT}-pgdata
